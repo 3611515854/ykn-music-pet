@@ -43,7 +43,7 @@ class _QuickStartCard extends StatelessWidget {
           _StepRow(
             index: 1,
             title: '播放音乐',
-            body: '用任意播放器播放歌曲。桌宠通过系统声音回环“听”正在播放的音乐，并跟着歌声放大、摇摆。',
+            body: '用任意播放器播放歌曲。桌宠通过系统声音回环“听”正在播放的音乐，并跟着歌声放大缩小。',
           ),
           const SizedBox(height: 14),
           _StepRow(

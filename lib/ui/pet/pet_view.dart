@@ -32,29 +32,6 @@ class PetApp extends StatelessWidget {
   }
 }
 
-@immutable
-class PetPose {
-  const PetPose({
-    required this.scale,
-    required this.angle,
-    required this.bounce,
-    required this.glow,
-    required this.vocal,
-    required this.bass,
-    required this.playing,
-    required this.time,
-  });
-
-  final double scale;
-  final double angle;
-  final double bounce;
-  final double glow;
-  final double vocal;
-  final double bass;
-  final bool playing;
-  final double time;
-}
-
 class PetView extends StatefulWidget {
   const PetView({super.key});
 
@@ -67,23 +44,9 @@ class _PetViewState extends State<PetView> with SingleTickerProviderStateMixin {
   late PetController _controller;
   Duration _lastElapsed = Duration.zero;
 
-  final ValueNotifier<PetPose> _pose = ValueNotifier<PetPose>(
-    const PetPose(
-      scale: 1,
-      angle: 0,
-      bounce: 0,
-      glow: 0,
-      vocal: 0,
-      bass: 0,
-      playing: false,
-      time: 0,
-    ),
-  );
+  final ValueNotifier<double> _scale = ValueNotifier<double>(1.0);
 
-  double _time = 0;
   double _vocal = 0;
-  double _bass = 0;
-  double _level = 0;
 
   @override
   void initState() {
@@ -100,7 +63,7 @@ class _PetViewState extends State<PetView> with SingleTickerProviderStateMixin {
   @override
   void dispose() {
     _ticker.dispose();
-    _pose.dispose();
+    _scale.dispose();
     super.dispose();
   }
 
@@ -110,7 +73,6 @@ class _PetViewState extends State<PetView> with SingleTickerProviderStateMixin {
     _lastElapsed = elapsed;
     if (dt <= 0 || !mounted) return;
 
-    _time += dt;
     final metrics = _controller.audio.value;
     final settings = _controller.settings;
 
@@ -122,42 +84,10 @@ class _PetViewState extends State<PetView> with SingleTickerProviderStateMixin {
 
     final double vocalTau = target > _vocal ? 0.055 : 0.19;
     _vocal += (target - _vocal) * (1 - math.exp(-dt / vocalTau));
-    _bass += (metrics.bass.clamp(0.0, 1.0) - _bass) *
-        (1 - math.exp(-dt / 0.12));
-    _level += (metrics.level.clamp(0.0, 1.0) - _level) *
-        (1 - math.exp(-dt / 0.10));
     if (!metrics.playing && _vocal < 0.002) _vocal = 0;
 
-    final double petSize = settings.petSize.toDouble();
-
-    // Gentle idle breathing that yields to the singing motion.
-    final double idleBreath =
-        math.sin(_time * 2 * math.pi / 3.8) * 0.010 * (1 - 0.55 * _vocal);
-    final double scale = 1.0 + (PetGeometry.maxScale - 1.0) * _vocal + idleBreath;
-
-    // Soft bobbing while singing, never lifting the feet too far.
-    final double bounceWave =
-        0.5 + 0.5 * math.sin(_time * 2 * math.pi * 2.15 - math.pi / 2);
-    final double bounce = petSize * 0.020 * _vocal * bounceWave;
-
-    // Small rocking sway plus a slow idle drift.
-    final double sway =
-        math.sin(_time * 1.65) * 0.012 * (0.30 + 0.70 * _vocal) +
-            math.sin(_time * 0.55 + 1.2) * 0.004;
-
-    final double glow =
-        (_vocal * (0.55 + 0.45 * _level) + _bass * 0.14).clamp(0.0, 1.0);
-
-    _pose.value = PetPose(
-      scale: scale,
-      angle: sway,
-      bounce: bounce,
-      glow: glow,
-      vocal: _vocal,
-      bass: _bass,
-      playing: metrics.playing,
-      time: _time,
-    );
+    // Vocal-driven scaling around the feet is the only motion effect.
+    _scale.value = 1.0 + (PetGeometry.maxScale - 1.0) * _vocal;
   }
 
   void _openSettingsFromRail() {
@@ -224,13 +154,11 @@ class _PetViewState extends State<PetView> with SingleTickerProviderStateMixin {
                 height: totalHeight,
                 child: IgnorePointer(
                   child: AnimatedBuilder(
-                    animation: _pose,
+                    animation: _scale,
                     builder: (BuildContext context, Widget? child) {
                       return PetActor(
-                        pose: _pose.value,
+                        scale: _scale.value,
                         settings: settings,
-                        baseWidth: baseWidth,
-                        baseHeight: totalHeight,
                       );
                     },
                   ),
@@ -263,16 +191,12 @@ class _PetViewState extends State<PetView> with SingleTickerProviderStateMixin {
 class PetActor extends StatelessWidget {
   const PetActor({
     super.key,
-    required this.pose,
+    required this.scale,
     required this.settings,
-    required this.baseWidth,
-    required this.baseHeight,
   });
 
-  final PetPose pose;
+  final double scale;
   final PetSettings settings;
-  final double baseWidth;
-  final double baseHeight;
 
   Widget _buildAvatar() {
     final Widget builtin = Image.asset(
@@ -303,197 +227,24 @@ class PetActor extends StatelessWidget {
     final double charHeight = petSize;
     final Widget avatar = _buildAvatar();
 
-    final double glowWidth = math.min(baseWidth, 320.0);
-    final double glowHeight = math.min(baseHeight, 320.0);
-    final double shadowWidth = charWidth * (0.56 + 0.04 * pose.vocal);
-
     return Stack(
       clipBehavior: Clip.none,
       alignment: Alignment.bottomCenter,
       children: <Widget>[
-        // Warm singing aura.
-        Positioned(
-          bottom: PetGeometry.bottomPadding - glowHeight * 0.32,
-          child: Opacity(
-            opacity: (pose.glow * 0.9).clamp(0.0, 1.0),
-            child: SizedBox(
-              width: glowWidth,
-              height: glowHeight,
-              child: const DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: RadialGradient(
-                    center: Alignment(0, 0.28),
-                    radius: 0.62,
-                    colors: <Color>[
-                      Color(0x70EACB86),
-                      Color(0x38C7B5E8),
-                      Color(0x00C7B5E8),
-                    ],
-                    stops: <double>[0.0, 0.46, 1.0],
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-        // Floating music notes.
-        Positioned.fill(
-          child: CustomPaint(
-            painter: MusicNotesPainter(
-              time: pose.time,
-              intensity: pose.vocal,
-              playing: pose.playing,
-            ),
-          ),
-        ),
-        // Grounding shadow beneath the feet.
-        Positioned(
-          bottom: PetGeometry.bottomPadding - 4,
-          child: Container(
-            width: shadowWidth,
-            height: 8,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.all(
-                Radius.elliptical(shadowWidth / 2, 4),
-              ),
-              boxShadow: const <BoxShadow>[
-                BoxShadow(
-                  color: Color(0x3A2A2338),
-                  blurRadius: 7,
-                  spreadRadius: 1,
-                ),
-              ],
-            ),
-          ),
-        ),
-        // Character anchored at the feet: scales, sways and bobs around them.
+        // Character anchored at the feet: only scales with the vocal level.
         Padding(
           padding: const EdgeInsets.only(bottom: PetGeometry.bottomPadding),
-          child: Transform.translate(
-            offset: Offset(0, -pose.bounce),
-            child: Transform.rotate(
-              angle: pose.angle,
-              alignment: Alignment.bottomCenter,
-              child: Transform.scale(
-                scale: pose.scale,
-                alignment: Alignment.bottomCenter,
-                child: SizedBox(
-                  width: charWidth,
-                  height: charHeight,
-                  child: avatar,
-                ),
-              ),
+          child: Transform.scale(
+            scale: scale,
+            alignment: Alignment.bottomCenter,
+            child: SizedBox(
+              width: charWidth,
+              height: charHeight,
+              child: avatar,
             ),
           ),
         ),
       ],
     );
-  }
-}
-
-class _NoteSpec {
-  const _NoteSpec(this.speed, this.offset, this.side, this.spread, this.drift,
-      this.gold, this.scale);
-
-  final double speed;
-  final double offset;
-  final double side;
-  final double spread;
-  final double drift;
-  final bool gold;
-  final double scale;
-}
-
-class MusicNotesPainter extends CustomPainter {
-  const MusicNotesPainter({
-    required this.time,
-    required this.intensity,
-    required this.playing,
-  });
-
-  final double time;
-  final double intensity;
-  final bool playing;
-
-  static const List<_NoteSpec> _notes = <_NoteSpec>[
-    _NoteSpec(0.36, 0.00, -1.0, 0.23, 7.0, false, 1.00),
-    _NoteSpec(0.30, 0.27, 1.0, 0.20, 5.0, true, 0.86),
-    _NoteSpec(0.26, 0.52, -1.0, 0.15, 9.0, true, 0.78),
-    _NoteSpec(0.34, 0.71, 1.0, 0.26, 6.0, false, 0.94),
-    _NoteSpec(0.22, 0.86, 1.0, 0.10, 4.0, false, 0.70),
-  ];
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final double amount = playing ? intensity.clamp(0.0, 1.0) : 0.0;
-    if (amount <= 0.03 || size.isEmpty) return;
-
-    final double baseY = size.height * 0.80;
-    for (final _NoteSpec spec in _notes) {
-      final double phase = (time * spec.speed + spec.offset) % 1.0;
-      if (phase <= 0.02 || phase >= 0.98) continue;
-      final double fade = math.sin(math.pi * phase);
-      final double alpha = (amount * fade * 0.92).clamp(0.0, 1.0);
-      if (alpha <= 0.02) continue;
-
-      final double x = size.width *
-              (0.5 +
-                  spec.side *
-                      (spec.spread +
-                          0.04 * math.sin(time * 1.3 + spec.offset * 10))) +
-          math.sin(phase * math.pi * 2 + spec.offset * 6) * spec.drift;
-      final double y = baseY - phase * size.height * 0.62;
-      final Color color =
-          (spec.gold ? AppColors.gold : AppColors.lavenderMid).withValues(
-        alpha: alpha,
-      );
-      _drawNote(canvas, Offset(x, y), spec.scale * (0.85 + phase * 0.35), color);
-    }
-  }
-
-  void _drawNote(Canvas canvas, Offset center, double scale, Color color) {
-    final Paint fill = Paint()
-      ..color = color
-      ..style = PaintingStyle.fill;
-    final Paint stroke = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.9 * scale
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-
-    canvas.save();
-    canvas.translate(center.dx, center.dy);
-    canvas.save();
-    canvas.rotate(-0.38);
-    canvas.drawOval(
-      Rect.fromCenter(
-        center: Offset.zero,
-        width: 9.2 * scale,
-        height: 6.6 * scale,
-      ),
-      fill,
-    );
-    canvas.restore();
-    canvas.drawPath(
-      Path()
-        ..moveTo(3.6 * scale, -1.2 * scale)
-        ..lineTo(3.6 * scale, -21.0 * scale),
-      stroke,
-    );
-    canvas.drawPath(
-      Path()
-        ..moveTo(3.6 * scale, -21.0 * scale)
-        ..quadraticBezierTo(12.4 * scale, -18.4 * scale, 10.4 * scale, -9.4 * scale),
-      stroke,
-    );
-    canvas.restore();
-  }
-
-  @override
-  bool shouldRepaint(covariant MusicNotesPainter oldDelegate) {
-    return oldDelegate.time != time ||
-        oldDelegate.intensity != intensity ||
-        oldDelegate.playing != playing;
   }
 }

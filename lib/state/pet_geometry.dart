@@ -7,8 +7,8 @@ import '../models/pet_settings.dart';
 class PetGeometry {
   PetGeometry._();
 
-  /// Extra room reserved around the resting character for growth, bounce and
-  /// sway. Keeps the native window size fixed while singing.
+  /// Extra room reserved around the resting character for vocal growth.
+  /// Keeps the native window size fixed while singing.
   static const double reserveFactor = 1.40;
 
   /// Maximum visual scale of the character relative to its resting size.

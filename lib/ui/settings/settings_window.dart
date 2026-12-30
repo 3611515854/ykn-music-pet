@@ -852,7 +852,7 @@ class _SidebarTip extends StatelessWidget {
           ),
           SizedBox(height: 6),
           Text(
-            '播放一首歌，看看桌宠跟着人声轻轻摇摆。右键桌宠可以随时呼出快捷按钮。',
+            '播放一首歌，看看桌宠跟着人声放大缩小。右键桌宠可以随时呼出快捷按钮。',
             style: TextStyle(
               fontSize: 11.2,
               color: Color(0xFF7C6B58),
@@ -918,7 +918,7 @@ class _WelcomeBanner extends StatelessWidget {
                 ),
                 SizedBox(height: 2),
                 Text(
-                  '播放任意音乐，她会跟着歌声放大和摇摆。右键桌宠可呼出快捷按钮；设置会自动保存。',
+                  '播放任意音乐，她会跟着歌声放大缩小。右键桌宠可呼出快捷按钮；设置会自动保存。',
                   style: TextStyle(
                     fontSize: 11.6,
                     color: AppColors.inkSoft,
