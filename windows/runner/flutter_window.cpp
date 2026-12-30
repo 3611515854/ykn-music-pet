@@ -10,6 +10,8 @@
 
 namespace {
 
+constexpr UINT kRefreshSurfaceMessage = WM_APP + 0x51;
+
 flutter::EncodableMap MetricsToMap(const ykn::AudioMetrics& metrics) {
   flutter::EncodableMap map;
   map[flutter::EncodableValue("level")] =
@@ -127,8 +129,18 @@ bool FlutterWindow::OnCreate() {
 
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
-  flutter_controller_->engine()->SetNextFrameCallback([&]() {
-    this->Show();
+  // The Dart side resizes the hidden window to the persisted pet bounds before
+  // the first Flutter frame. On Windows that can leave the embedder's first
+  // presentation surface with mismatched dimensions, showing a stretched pet
+  // until the window is resized again. Once the first frame has completed, ask
+  // the message loop to nudge the still hidden window and only reveal it after
+  // the next frame has been rendered with a fresh surface. The work is posted
+  // instead of done inside the engine callback to avoid re-entering the engine
+  // while it is finishing the frame.
+  flutter_controller_->engine()->SetNextFrameCallback([this]() {
+    if (HWND handle = GetHandle()) {
+      ::PostMessage(handle, kRefreshSurfaceMessage, 0, 0);
+    }
   });
 
   // Flutter can complete the first frame before the "show window" callback is
@@ -165,6 +177,26 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   }
 
   switch (message) {
+    case kRefreshSurfaceMessage: {
+      if (flutter_controller_) {
+        RECT rect{};
+        if (GetWindowRect(hwnd, &rect)) {
+          const int width = rect.right - rect.left;
+          const int height = rect.bottom - rect.top;
+          if (width > 1 && height > 0) {
+            SetWindowPos(hwnd, nullptr, 0, 0, width + 1, height,
+                         SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+            SetWindowPos(hwnd, nullptr, 0, 0, width, height,
+                         SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+          }
+        }
+        flutter_controller_->engine()->SetNextFrameCallback([this]() {
+          this->Show();
+        });
+        flutter_controller_->ForceRedraw();
+      }
+      return 0;
+    }
     case WM_FONTCHANGE:
       flutter_controller_->engine()->ReloadSystemFonts();
       break;
